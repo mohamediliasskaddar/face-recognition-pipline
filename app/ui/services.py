@@ -215,7 +215,7 @@ def run_cluster_uploads(
             crop_margin=margin,
             copy_originals=False,
             overwrite=True,
-        )
+        ),
     )
     run_cluster(gallery_dir, output_dir, updated_config, use_cache=False)
 

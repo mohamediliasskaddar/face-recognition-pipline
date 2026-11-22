@@ -443,6 +443,9 @@ def test_streamlit_dashboard_renders_both_modes_and_requires_upload(
         "reset_button.click().run()\n"
         "assert not app.exception\n"
         "assert app.session_state['uploader_key'] == 1\n"
+        "assert app.get_by_key('gallery_uploader_1') is not None\n"
+        "app.radio[0].set_value('Tri par personne').run()\n"
+        "assert not app.exception\n"
         "assert app.get_by_key('uploader_1') is not None\n"
     )
 

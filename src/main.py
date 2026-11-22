@@ -12,6 +12,7 @@ from loguru import logger
 
 from src.config import AppConfig, load_config
 from src.pipeline import run, run_cluster
+from src.trace import Tracer
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -21,9 +22,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("cluster", "search"),
+        choices=("cluster", "search", "trace"),
         default="search",
-        help="Mode cluster (défaut) ou recherche historique.",
+        help="Mode cluster, recherche historique ou trace pas à pas.",
+    )
+    parser.add_argument(
+        "--max-images",
+        type=int,
+        help="Nombre maximal d'images à traiter en mode trace.",
     )
     parser.add_argument("--input", type=Path, help="Dossier source pour le mode cluster.")
     parser.add_argument("--query", type=Path, help="Image de requête pour le mode search.")
@@ -120,9 +126,9 @@ def _override_config(
     quality = config.quality
     output = config.output
     if threshold is not None:
-        if mode == "cluster":
+        if mode in ("cluster", "trace"):
             if not np.isfinite(threshold) or not 0.0 <= threshold <= 2.0:
-                raise ValueError("--threshold en mode cluster doit être compris entre 0 et 2.")
+                raise ValueError(f"--threshold en mode {mode} doit être compris entre 0 et 2.")
             clustering = replace(clustering, distance_threshold=threshold)
         else:
             if not np.isfinite(threshold) or not -1.0 <= threshold <= 1.0:
@@ -168,6 +174,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             copy_originals=args.copy_originals,
             overwrite=args.overwrite,
         )
+        if args.mode == "trace":
+            if args.input is None:
+                raise ValueError("--input est obligatoire avec --mode trace.")
+            if args.query is not None or args.gallery is not None or args.face_index is not None:
+                raise ValueError("--query, --gallery et --face-index sont réservés au mode search.")
+            tracer = Tracer(args.output)
+            labels = run_cluster(
+                args.input,
+                args.output,
+                config,
+                use_cache=not args.no_cache,
+                tracer=tracer,
+                max_images=args.max_images,
+            )
+            tracer.report()
+            person_count = len({int(label) for label in labels if label >= 0})
+            logger.success(
+                "Trace terminée : {} personne(s). Rapport : '{}'.",
+                person_count,
+                args.output / "trace_report.md",
+            )
+            return 0
+
         if args.mode == "cluster":
             if args.input is None:
                 raise ValueError("--input est obligatoire avec --mode cluster.")
@@ -193,12 +222,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.input is not None:
-            raise ValueError("--input est réservé au mode cluster.")
+            raise ValueError("--input est réservé aux modes cluster et trace.")
         if args.query is None or args.gallery is None:
             raise ValueError("--query et --gallery sont obligatoires avec --mode search.")
         if args.margin is not None or args.copy_originals is not None or args.overwrite is not None:
             raise ValueError(
-                "--margin, --copy-originals et --overwrite sont réservés au mode cluster."
+                "--margin, --copy-originals et --overwrite sont réservés aux modes cluster et trace."
             )
 
         matches = run(

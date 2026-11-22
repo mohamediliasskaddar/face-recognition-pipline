@@ -46,7 +46,7 @@ def pop(key: str) -> object | None:
     return st.session_state.pop(key, None)
 
 
-def has_results(mode: str) -> bool:
+def has_results(mode: str = "Tri par personne") -> bool:
     """Indique si un mode a produit des résultats."""
     result_key = CLUSTER_RESULT_STATE_KEY if mode == "Tri par personne" else RESULT_STATE_KEY
     return bool(get(result_key))
@@ -89,7 +89,7 @@ def reset_all() -> None:
             raise TypeError("Le dossier temporaire de session est invalide.")
         safe_workdir = _validate_workdir(workdir)
         if safe_workdir.exists():
-            shutil.rmtree(safe_workdir)
+            shutil.rmtree(safe_workdir, ignore_errors=True)
 
     next_uploader_key = get_uploader_key() + 1
     for key, value in DEFAULTS.items():
@@ -101,9 +101,6 @@ def reset_all() -> None:
 def _validate_workdir(workdir: str | Path) -> Path:
     """Refuse toute suppression en dehors du dossier temporaire TrombiAI."""
     resolved_workdir = Path(workdir).expanduser().resolve()
-    if (
-        resolved_workdir.parent != TEMP_ROOT
-        or not resolved_workdir.name.startswith("trombiai_")
-    ):
+    if resolved_workdir.parent != TEMP_ROOT or not resolved_workdir.name.startswith("trombiai_"):
         raise ValueError("Refus de supprimer un dossier hors de la session temporaire TrombiAI.")
     return resolved_workdir

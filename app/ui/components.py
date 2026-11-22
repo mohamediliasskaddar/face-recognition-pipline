@@ -1,4 +1,4 @@
-"""Composants Streamlit du tableau de bord de reconnaissance faciale."""
+"""Vues et composants Streamlit de l'interface."""
 
 from __future__ import annotations
 
@@ -60,7 +60,14 @@ def _render_cluster_dashboard(config: services.AppConfig) -> None:
     st.caption("Limites de traitement : 20 Mio par image et 250 Mio pour le dossier.")
     if uploaded_files:
         st.caption(f"{len(uploaded_files)} fichier(s) sélectionné(s).")
-    if st.button("Détecter et regrouper les visages", type="primary", width="stretch"):
+
+    col_submit, col_reset = st.columns([3, 1])
+    with col_submit:
+        submitted = st.button("Détecter et regrouper les visages", type="primary", width="stretch")
+    with col_reset:
+        st.button("Réinitialiser", on_click=state.reset_all, type="secondary", width="stretch")
+
+    if submitted:
         state.pop(state.CLUSTER_RESULT_STATE_KEY)
         state.pop(state.CLUSTER_ERROR_STATE_KEY)
         if not uploaded_files:
@@ -70,6 +77,7 @@ def _render_cluster_dashboard(config: services.AppConfig) -> None:
                 (uploaded_file.name, uploaded_file.getvalue()) for uploaded_file in uploaded_files
             ]
             try:
+                workdir = state.new_run_dir("cluster")
                 with st.spinner(
                     f"Analyse de {len(images)} image(s)… "
                     "La première exécution peut charger les modèles."
@@ -80,7 +88,7 @@ def _render_cluster_dashboard(config: services.AppConfig) -> None:
                         distance_threshold,
                         min_face_size,
                         margin,
-                        state.new_run_dir("cluster"),
+                        workdir,
                     )
                 state.set_value(
                     state.CLUSTER_RESULT_STATE_KEY,
@@ -165,8 +173,8 @@ def _render_search_dashboard(config: services.AppConfig) -> None:
             st.error("Le fichier importé n’est pas une image lisible.")
         else:
             try:
+                workdir = state.new_run_dir("search")
                 if reference_files:
-                    workdir = state.new_run_dir("search")
                     gallery_dir = workdir / "gallery"
                     reference_images = [
                         (reference_file.name, reference_file.getvalue())
@@ -210,7 +218,6 @@ def _render_search_dashboard(config: services.AppConfig) -> None:
                                 "Le dossier sélectionné ne contient aucune image prise en charge."
                             )
                         else:
-                            workdir = state.new_run_dir("search")
                             with st.spinner(
                                 f"Recherche dans {len(gallery_images)} image(s)… "
                                 "La première exécution peut charger les modèles."
@@ -310,92 +317,77 @@ def render_about(mode: str) -> None:
 
 
 def render_stats(mode: str) -> None:
-    """Affiche les métriques du résultat de clustering, s'il existe."""
-    if mode != "Tri par personne":
-        return
-    result = state.get(state.CLUSTER_RESULT_STATE_KEY)
-    if result:
+    """Affiche les métriques de synthèse associées aux résultats."""
+    if mode == "Tri par personne":
+        result = state.get(state.CLUSTER_RESULT_STATE_KEY)
+        if not isinstance(result, dict) or "report" not in result:
+            return
         report = result["report"]
-        folders = report["folders"]
-        metrics = st.columns(3)
-        metrics[0].metric("Visages détectés", report["n_faces"])
-        metrics[1].metric("Personnes regroupées", report["n_persons"])
-        metrics[2].metric("Visages inconnus", folders["unknown"]["face_count"])
+        folders = report.get("folders", {})
+        regular_clusters = [k for k in folders if k != "unknown"]
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("Personnes détectées", len(regular_clusters))
+        col2.metric("Total visages", report.get("total_faces", 0))
+        col3.metric("Visages classés", report.get("clustered_faces", 0))
+        col4.metric("Non assignés", report.get("unassigned_faces", 0))
+    else:
+        result = state.get(state.RESULT_STATE_KEY)
+        if not isinstance(result, dict) or "matches" not in result:
+            return
+        matches = result["matches"]
+        col1, col2 = st.columns(2)
+        col1.metric("Images correspondantes", len(matches))
+        if matches:
+            best_score = max(match["score"] for match in matches)
+            col2.metric("Meilleur score cosinus", f"{best_score:.3f}")
+        else:
+            col2.metric("Meilleur score cosinus", "–")
 
 
 def render_results(mode: str) -> None:
-    """Affiche les résultats du mode actif."""
+    """Affiche les résultats détaillés (planches ou correspondances)."""
     if mode == "Tri par personne":
-        cluster_result = state.get(state.CLUSTER_RESULT_STATE_KEY)
-        if not cluster_result:
+        result = state.get(state.CLUSTER_RESULT_STATE_KEY)
+        if not isinstance(result, dict):
             return
-        report = cluster_result["report"]
-        folders = report["folders"]
-        contact_sheets = cluster_result["contact_sheets"]
-        if not report["n_faces"]:
-            st.info("Aucun visage exploitable n’a été détecté dans le dossier.")
-        for folder_name, folder_data in folders.items():
-            if not folder_data["crops"]:
-                continue
-            title = f"{folder_name} · {folder_data['face_count']} visage(s)"
-            with st.expander(title, expanded=folder_name.startswith("person_")):
-                sheet = contact_sheets.get(folder_name)
-                if sheet is not None:
-                    st.image(sheet, width="stretch")
-                st.dataframe(
-                    [
-                        {
-                            "Image source": crop["source_image"],
-                            "Index du visage": crop["face_index"],
-                            "Crop": crop["filename"],
-                        }
-                        for crop in folder_data["crops"]
-                    ],
-                    hide_index=True,
-                    width="stretch",
-                )
-        return
-
-    result = state.get(state.RESULT_STATE_KEY)
-    if not result:
-        return
-    st.subheader("Résultats")
-    st.image(result["grid"], caption="Requête et meilleures correspondances", width="stretch")
-    matches = result["matches"]
-    if matches:
-        st.success(f"{len(matches)} image(s) correspondante(s) trouvée(s).")
-        columns = st.columns(3)
-        for index, match in enumerate(matches):
-            with columns[index % len(columns)]:
-                st.markdown(f"**{match['filename']}**")
-                st.caption(
-                    f"Similarité cosinus : {match['score']:.3f} · "
-                    f"visage : {match['matched_face_index']}"
-                )
+        contact_sheets = result.get("contact_sheets", {})
+        if contact_sheets:
+            st.subheader("Aperçu des personnes")
+            for person_name, sheet_bytes in contact_sheets.items():
+                st.image(sheet_bytes, caption=person_name, width="stretch")
     else:
-        st.info("Aucune correspondance n’a dépassé le seuil sélectionné.")
+        result = state.get(state.RESULT_STATE_KEY)
+        if not isinstance(result, dict):
+            return
+        grid_bytes = result.get("grid")
+        if grid_bytes:
+            st.subheader("Grille des correspondances")
+            st.image(grid_bytes, width="stretch")
 
 
 def render_downloads(mode: str) -> None:
-    """Affiche le téléchargement ZIP du résultat courant."""
+    """Affiche le bouton de téléchargement de l'archive de session."""
     if mode == "Tri par personne":
-        cluster_result = state.get(state.CLUSTER_RESULT_STATE_KEY)
-        if not cluster_result:
+        result = state.get(state.CLUSTER_RESULT_STATE_KEY)
+        if not isinstance(result, dict) or "archive" not in result:
             return
         st.download_button(
-            label="Télécharger les crops et rapports (ZIP)",
-            data=cluster_result["archive"],
-            file_name="face-clustering-results.zip",
+            label="Télécharger les résultats du tri (ZIP)",
+            data=result["archive"],
+            file_name="resultats_trombiai_tri.zip",
             mime="application/zip",
+            type="primary",
             width="stretch",
         )
-        return
-    result = state.get(state.RESULT_STATE_KEY)
-    if result:
+    else:
+        result = state.get(state.RESULT_STATE_KEY)
+        if not isinstance(result, dict) or "archive" not in result:
+            return
         st.download_button(
-            label="Télécharger les résultats (ZIP)",
+            label="Télécharger les résultats de recherche (ZIP)",
             data=result["archive"],
-            file_name="face-recognition-results.zip",
+            file_name="resultats_trombiai_recherche.zip",
             mime="application/zip",
+            type="primary",
             width="stretch",
         )

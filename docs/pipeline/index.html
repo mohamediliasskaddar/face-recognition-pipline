@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrombiAI – Visualisation du Pipeline</title>
+  <meta name="description" content="Visualisation interactive du pipeline de reconnaissance faciale TrombiAI : étapes S01 à S10, mode Tri et mode Recherche." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- =========================================================
+     HEADER
+     ========================================================= -->
+<div class="container">
+  <header class="app-header">
+    <!-- Bannière -->
+    <div class="banner-wrapper">
+      <img
+        src="assets/banner.png"
+        alt="TrombiAI"
+        class="banner-img"
+        onerror="this.style.display='none'; document.getElementById('banner-fallback').style.display='flex';"
+      />
+      <div id="banner-fallback" class="banner-placeholder" style="display:none;">
+        <div>
+          <h1>🤖 TrombiAI</h1>
+          <p>Pipeline de reconnaissance faciale automatique</p>
+        </div>
+        <div style="font-size: 3.5rem; opacity: 0.6;">👥</div>
+      </div>
+    </div>
+
+    <!-- Titre & Actions -->
+    <div class="header-meta">
+      <div class="title-group">
+        <h2>Visualisation du Pipeline</h2>
+        <p>Explorez les étapes <strong>S01 à S10</strong> du mode Tri et les étapes <strong>M0 à M2</strong> du mode Recherche.</p>
+      </div>
+      <div class="header-actions">
+        <button
+          id="theme-toggle"
+          class="theme-toggle-btn"
+          aria-label="Basculer entre mode sombre et mode clair"
+        >
+          🌙 Mode Sombre
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       ONGLETS MODE
+       ========================================================= -->
+  <div class="tabs-wrapper" role="tablist" aria-label="Choisir le mode du pipeline">
+    <button
+      class="tab-btn active"
+      role="tab"
+      aria-selected="true"
+      data-mode="cluster"
+      aria-controls="pipeline-grid"
+    >
+      🗂️ Mode Tri
+      <span class="badge-count" aria-label="10 étapes">10</span>
+    </button>
+    <button
+      class="tab-btn"
+      role="tab"
+      aria-selected="false"
+      data-mode="search"
+      aria-controls="pipeline-grid"
+    >
+      🔍 Mode Recherche
+      <span class="badge-count" aria-label="7 étapes">7</span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       BARRE D'OUTILS / ANIMATION
+       ========================================================= -->
+  <div class="toolbar-panel" role="toolbar" aria-label="Contrôles d'animation">
+    <div class="playback-controls">
+      <button
+        id="btn-play"
+        class="btn-ctrl btn-primary"
+        aria-label="Lancer l'animation séquentielle"
+      >
+        <span>▶ Lancer l'animation</span>
+      </button>
+      <button
+        id="btn-prev"
+        class="btn-ctrl"
+        aria-label="Étape précédente"
+        title="Étape précédente (← flèche)"
+      >
+        ⬅ Préc.
+      </button>
+      <button
+        id="btn-next"
+        class="btn-ctrl"
+        aria-label="Étape suivante"
+        title="Étape suivante (→ flèche)"
+      >
+        Suiv. ➡
+      </button>
+      <button
+        id="btn-reset"
+        class="btn-ctrl"
+        aria-label="Réinitialiser l'animation"
+        title="Réinitialiser"
+      >
+        ↺ Reset
+      </button>
+
+      <label for="speed-select" class="sr-only">Vitesse de lecture</label>
+      <select id="speed-select" class="speed-select" aria-label="Vitesse de l'animation">
+        <option value="0.5">× 0.5 (lent)</option>
+        <option value="1.0" selected>× 1 (normal)</option>
+        <option value="1.5">× 1.5</option>
+        <option value="2.0">× 2 (rapide)</option>
+      </select>
+    </div>
+
+    <div
+      class="flow-status-pill"
+      role="status"
+      aria-live="polite"
+      aria-label="État du flux"
+    >
+      <span class="pulse-dot" id="status-pulse-dot" aria-hidden="true"></span>
+      <strong id="status-badge">Prêt</strong>
+      <span id="status-message">Cliquez sur une étape ou lancez l'animation séquentielle.</span>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       LÉGENDE DES TYPES DE DONNÉES
+       ========================================================= -->
+  <div class="legend-panel" aria-label="Légende des types de données">
+    <span class="legend-title">Types :</span>
+    <span class="legend-item" data-type="folder">📁 Dossier</span>
+    <span class="legend-item" data-type="image">🖼️ Image</span>
+    <span class="legend-item" data-type="face">👤 Visage</span>
+    <span class="legend-item" data-type="vector">🔢 Vecteur 512-d</span>
+    <span class="legend-item" data-type="group">👥 Groupe / Cluster</span>
+  </div>
+
+  <!-- =========================================================
+       RÉSUMÉ DU FLUX
+       ========================================================= -->
+  <div class="pipeline-overview" aria-live="polite">
+    <div id="flow-summary" class="flow-summary-text">
+      <strong>Flux :</strong>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       GRILLE DES CARTES DU PIPELINE
+       ========================================================= -->
+  <main
+    id="pipeline-grid"
+    class="pipeline-grid"
+    role="list"
+    aria-label="Étapes du pipeline"
+  >
+    <!-- Les cartes sont injectées dynamiquement par script.js -->
+  </main>
+
+  <!-- =========================================================
+       RÉCIT ORAL (Mode Tri uniquement)
+       ========================================================= -->
+  <section class="story-section" aria-labelledby="story-heading">
+    <div class="story-header">
+      <span style="font-size: 1.5rem;" aria-hidden="true">🎤</span>
+      <h3 id="story-heading">Explication de bout en bout (Présentation orale)</h3>
+    </div>
+    <blockquote class="story-quote">
+      « Une photo de groupe entre dans le pipeline.
+      <span class="stage-ref" data-stage="S02" role="button" tabindex="0" aria-label="Ouvrir S02 Détection">S02</span> détecte 4 visages.
+      <span class="stage-ref" data-stage="S03" role="button" tabindex="0" aria-label="Ouvrir S03 Qualité">S03</span> en retient 3 de bonne qualité et met 1 visage flou de côté.
+      <span class="stage-ref" data-stage="S04" role="button" tabindex="0" aria-label="Ouvrir S04 Alignement">S04</span> redresse et normalise les 3 visages en 112×112.
+      <span class="stage-ref" data-stage="S05" role="button" tabindex="0" aria-label="Ouvrir S05 Embedding">S05</span> transforme chacun en un vecteur de 512 nombres.
+      <span class="stage-ref" data-stage="S07" role="button" tabindex="0" aria-label="Ouvrir S07 Clustering">S07</span> voit que 2 vecteurs sont très proches : c'est la même personne, ils vont dans le même groupe.
+      <span class="stage-ref" data-stage="S08" role="button" tabindex="0" aria-label="Ouvrir S08 Rattachement">S08</span> rattache le visage flou au groupe dont le centre est le plus proche.
+      <span class="stage-ref" data-stage="S09" role="button" tabindex="0" aria-label="Ouvrir S09 Recadrage">S09</span> recadre les 4 visages,
+      <span class="stage-ref" data-stage="S10" role="button" tabindex="0" aria-label="Ouvrir S10 Organisation">S10</span> les range dans <code>person_01/</code>, <code>person_02/</code> et <code>person_03/</code>. »
+    </blockquote>
+  </section>
+
+  <!-- =========================================================
+       MODULES TRANSVERSES
+       ========================================================= -->
+  <section style="margin-top: 32px;">
+    <div class="pipeline-overview">
+      <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--trombiai-navy); margin-bottom: 14px;">
+        🔧 Modules Transverses (sans étape dédiée)
+      </h3>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;">
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/config.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">Charge <code>configs/config.yaml</code> en dataclasses Python typées.</p>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/types.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">Structures <code>FaceRecord</code> et <code>MatchResult</code> partagées.</p>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/pipeline.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">Orchestration : <code>run_cluster()</code>, <code>run_search()</code>, accepte un <code>Tracer</code> optionnel.</p>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/trace.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">(V4) Enregistre entrée/sortie/durée de chaque étape → <code>trace.json</code> + <code>trace_report.md</code>.</p>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/visualization.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">Boîtes sur images, grilles de résultats, heatmaps, planches contact.</p>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <code style="font-weight: 700; color: var(--trombiai-cyan);">src/evaluation.py</code>
+          <p style="font-size: 0.88rem; margin-top: 6px; color: var(--text-muted);">Métriques : pureté, ARI, NMI, B-cubed (tri) ; précision/rappel/F1 (recherche).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       COMMANDES CLI RAPIDES
+       ========================================================= -->
+  <section style="margin-top: 32px;">
+    <div class="pipeline-overview">
+      <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--trombiai-navy); margin-bottom: 14px;">
+        💻 Commandes Utiles
+      </h3>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="section-box" style="margin: 0;">
+          <div class="section-title">🗂️ Mode Tri</div>
+          <pre style="font-size: 0.82rem; overflow-x: auto; padding: 10px; background: var(--bg-page); border-radius: 8px; border: 1px solid var(--border-card);">python -m src.main \
+  --mode cluster \
+  --input data/gallery \
+  --output outputs/ \
+  --overwrite</pre>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <div class="section-title">🔍 Mode Recherche</div>
+          <pre style="font-size: 0.82rem; overflow-x: auto; padding: 10px; background: var(--bg-page); border-radius: 8px; border: 1px solid var(--border-card);">python -m src.main \
+  --mode search \
+  --query data/query/face.jpg \
+  --gallery data/gallery \
+  --output outputs/</pre>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <div class="section-title">🔭 Mode Trace (V4)</div>
+          <pre style="font-size: 0.82rem; overflow-x: auto; padding: 10px; background: var(--bg-page); border-radius: 8px; border: 1px solid var(--border-card);">python -m src.main \
+  --mode trace \
+  --input data/gallery \
+  --output outputs/trace/ \
+  --max-images 10</pre>
+        </div>
+        <div class="section-box" style="margin: 0;">
+          <div class="section-title">🌐 Interface Web Streamlit</div>
+          <pre style="font-size: 0.82rem; overflow-x: auto; padding: 10px; background: var(--bg-page); border-radius: 8px; border: 1px solid var(--border-card);">streamlit run app/streamlit_app.py
+
+# Tests & Qualité
+pytest -q
+ruff check src/ app/ tests/</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /container -->
+
+<!-- =========================================================
+     DRAWER DE DÉTAILS (Modal latéral)
+     ========================================================= -->
+<div
+  id="drawer-backdrop"
+  class="drawer-backdrop"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="drawer-title"
+  aria-hidden="true"
+>
+  <div class="drawer-panel" tabindex="-1">
+    <div class="drawer-header">
+      <div class="drawer-title-group">
+        <h3 id="drawer-title"></h3>
+        <div class="drawer-subtitle" id="drawer-subtitle"></div>
+      </div>
+      <button
+        id="drawer-close"
+        class="drawer-close-btn"
+        aria-label="Fermer le panneau de détails"
+        title="Fermer (Échap)"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body" role="document">
+      <!-- Contenu injecté dynamiquement par script.js -->
+    </div>
+  </div>
+</div>
+
+<!-- Classe utilitaire pour lecteurs d'écran -->
+<style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    padding: 1px 5px;
+    background: var(--bg-surface-alt);
+    border-radius: 4px;
+    border: 1px solid var(--border-card);
+  }
+  pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: inherit;
+  }
+  pre {
+    color: var(--trombiai-ink);
+    white-space: pre;
+  }
+</style>
+
+<!-- Navigation clavier flèche gauche/droite -->
+<script>
+  document.addEventListener("keydown", (e) => {
+    const backdrop = document.getElementById("drawer-backdrop");
+    const isDrawerOpen = backdrop && backdrop.classList.contains("open");
+    if (isDrawerOpen) return; // Ne pas capturer si le drawer est ouvert
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      document.getElementById("btn-next") && document.getElementById("btn-next").click();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      document.getElementById("btn-prev") && document.getElementById("btn-prev").click();
+    } else if (e.key === " " || e.key === "Space") {
+      e.preventDefault();
+      document.getElementById("btn-play") && document.getElementById("btn-play").click();
+    }
+  });
+</script>
+
+<script src="script.js"></script>
+</body>
+</html>
