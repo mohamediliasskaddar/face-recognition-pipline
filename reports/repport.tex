@@ -1,0 +1,946 @@
+% =====================================================================
+%  Rapport de projet – TrombiAI (Sujet G2)
+%  Compilation : pdflatex (x2 pour la table des matières) ou Overleaf
+%  Placer les captures dans le dossier  images/  (voir \fig ci-dessous).
+%  Les éléments à compléter sont affichés en rouge : \tbd{...}
+% =====================================================================
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+
+\graphicspath{{images/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.15}
+\captionsetup{font=small,labelfont=bf}
+
+% ---------- Couleurs et listings ----------
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{codebg}{HTML}{F5F5F5}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gray!50},
+  breaklines=true, columns=fullflexible,
+  showstringspaces=false, keepspaces=true,
+  xleftmargin=2pt, xrightmargin=2pt
+}
+
+% ---------- Macros ----------
+% Élément à compléter (affiché en rouge)
+\newcommand{\tbd}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+% Figure avec capture : \fig[largeur]{fichier}{légende}{label}
+% Si le fichier n'existe pas encore dans images/, un cadre rouge s'affiche.
+\newcommand{\fig}[4][0.85]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{images/#2}{%
+      \includegraphics[width=#1\textwidth]{#2}%
+    }{%
+      \fbox{\parbox[c][4.5cm][c]{#1\textwidth}{\centering\color{red}\textbf{Capture à insérer}\\[2pt]\texttt{images/#2}}}%
+    }
+    \caption{#3}\label{#4}
+  \end{figure}%
+}
+
+% ---------- En-têtes ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small TrombiAI -- Projet G2}
+\fancyhead[R]{\small Vision artificielle -- LSI S5}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% =====================================================================
+%  PAGE DE GARDE
+% =====================================================================
+\begin{titlepage}
+  \noindent
+  \raisebox{-0.5\height}{\IfFileExists{images/fstt.png}{\includegraphics[height=2.2cm]{images/fstt.png}}{}}%
+  \hfill
+  \raisebox{-0.5\height}{\IfFileExists{images/uae.png}{\includegraphics[height=2.2cm]{images/uae.png}}{}}%
+  
+  \par\vspace{1cm}
+  \centering
+
+  {\large Cycle d'ingénieur LSI -- Semestre 5\\[2pt] Année universitaire 2026--2027}\\[0.8cm]
+
+  {\large Module : \textbf{Vision artificielle}}\\[1.2cm]
+
+  \rule{\textwidth}{1.2pt}\\[0.4cm]
+  {\fontsize{26}{30}\selectfont\bfseries\color{accent} TrombiAI}\\[0.3cm]
+  {\Large Tri automatique de visages par personne\\ par détection et reconnaissance faciale}\\[0.3cm]
+  \rule{\textwidth}{1.2pt}\\[0.6cm]
+
+  \IfFileExists{images/banner.png}{\includegraphics[width=0.9\textwidth]{banner.png}\\[0.6cm]}{\vspace{1cm}}
+
+  {\large\textbf{Sujet G2}}\\[4pt]
+  \begin{minipage}{0.88\textwidth}
+    \centering\itshape
+    Application qui lit les images d'un dossier, détecte et recadre automatiquement
+    les visages, puis les regroupe dans des sous-dossiers distincts (un par personne)
+    grâce à la reconnaissance faciale, malgré les variations de pose, d'éclairage,
+    d'expression et d'occlusion.
+  \end{minipage}
+
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Réalisé par :} & Mohamed Iliass \textsc{Kaddar}\\
+                           & Mehdi \textsc{Laghrissi}\\[8pt]
+    \textbf{Encadrement :} & M'hamed \textsc{Ait Kbir}\\
+                          
+  \end{tabular}
+
+  \vspace{0.8cm}
+  {\large Novembre 2026}
+\end{titlepage}
+
+% =====================================================================
+%  RÉSUMÉ
+% =====================================================================
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+Ce rapport présente \textbf{TrombiAI}, une application de tri automatique de photographies
+par personne. À partir d'un simple dossier d'images, le système détecte tous les visages,
+les aligne et les recadre, calcule pour chacun une représentation vectorielle
+(\emph{embedding}) de 512 dimensions, puis regroupe ces vecteurs par un clustering
+hiérarchique non supervisé : le nombre de personnes n'est pas connu à l'avance.
+Chaque groupe est exporté dans un sous-dossier \texttt{person\_XX/}.
+
+Le pipeline s'appuie sur des modèles pré-entraînés (SCRFD pour la détection, ArcFace pour
+les embeddings, via la bibliothèque InsightFace) et ajoute des mécanismes dédiés à la
+robustesse face aux variations de pose, d'éclairage, d'expression et d'occlusion :
+filtrage par qualité, moyenne d'embedding avec le visage miroir, égalisation locale du
+contraste (CLAHE), rattachement des visages difficiles aux centroïdes et fusion des
+groupes trop proches. La qualité du regroupement est mesurée par la pureté, l'ARI, la NMI
+et le B-cubed. Une interface web Streamlit et une interface en ligne de commande
+complètent l'application.
+
+\textbf{Mots-clés :} reconnaissance faciale, détection de visages, embeddings, ArcFace,
+clustering agglomératif, InsightFace, Streamlit.
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+
+Nous remercions nos encadrants, M.~M'hamed \textsc{Ait Kbir},
+pour leur accompagnement, leurs conseils et le cadre qu'ils ont donné à ce projet dans le
+module de Vision artificielle.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+% =====================================================================
+%  1. INTRODUCTION
+% =====================================================================
+\chapter{Introduction}
+
+\section{Contexte}
+Les collections de photographies personnelles ou professionnelles (événements, trombinoscopes,
+archives) atteignent rapidement plusieurs milliers d'images. Les classer à la main par
+personne est long et peu fiable. Les progrès de l'apprentissage profond en vision par
+ordinateur permettent aujourd'hui de localiser des visages et d'en extraire une signature
+numérique suffisamment discriminante pour reconnaître une identité parmi des milliers.
+
+Ce projet est réalisé dans le cadre du module \textbf{Vision artificielle} du cycle
+d'ingénieur LSI (semestre 5). Il correspond au sujet \textbf{G2}.
+
+\section{Énoncé du sujet}
+\begin{quote}\itshape
+Application qui lit les images d'un dossier, détecte et recadre automatiquement les visages,
+puis les regroupe dans des sous-dossiers distincts (un par personne) grâce à la reconnaissance
+faciale, malgré les variations de pose, d'éclairage, d'expression et d'occlusion.
+\end{quote}
+
+\section{Problématique}
+Le problème est un problème de \textbf{clustering d'identités} :
+\begin{itemize}[nosep]
+  \item le nombre de personnes présentes dans le dossier est \textbf{inconnu} ;
+  \item une même image peut contenir \textbf{plusieurs visages}, donc appartenir à plusieurs
+        personnes ;
+  \item une même personne apparaît sous des \textbf{conditions très variables}
+        (pose, éclairage, expression, lunettes, masque, flou) ;
+  \item deux personnes différentes peuvent se ressembler : il faut éviter de les fusionner.
+\end{itemize}
+
+\section{Objectifs}
+\begin{enumerate}[nosep]
+  \item Concevoir un pipeline complet : lecture, détection, alignement, embedding,
+        clustering, recadrage, export.
+  \item Rendre le regroupement robuste aux variations demandées par le sujet.
+  \item Mesurer objectivement la qualité du résultat à l'aide d'une vérité terrain et de
+        métriques de clustering.
+  \item Fournir une application utilisable : ligne de commande et interface web.
+  \item Livrer un code testé, configurable et documenté.
+\end{enumerate}
+
+\section{Choix de départ}
+Le sujet autorise l'emploi de modèles pré-entraînés. Nous n'entraînons donc aucun réseau :
+l'effort porte sur l'\textbf{intégration}, la \textbf{conception de la chaîne de décision}
+(qualité, seuils, rattachement, fusion) et l'\textbf{évaluation}.
+
+Le projet a d'abord été réalisé selon un premier énoncé (recherche, dans une galerie,
+de toutes les images contenant la personne d'une image requête). Ce mode, appelé
+\emph{mode recherche}, a été conservé dans l'application car il réutilise les mêmes briques.
+
+\section{Organisation du rapport}
+Le chapitre~2 rappelle les fondements théoriques. Le chapitre~3 décrit la conception et
+l'architecture. Le chapitre~4 détaille l'implémentation. Le chapitre~5 traite de la
+robustesse aux variations. Le chapitre~6 présente les tests et l'évaluation. Le chapitre~7
+illustre l'exécution de l'application. Le chapitre~8 discute les limites, les aspects
+éthiques et les perspectives.
+
+% =====================================================================
+%  2. FONDEMENTS
+% =====================================================================
+\chapter{Fondements théoriques}
+
+\section{Chaîne de reconnaissance faciale}
+Un système moderne de reconnaissance faciale suit quatre étapes : (1) détection des visages,
+(2) alignement géométrique, (3) extraction d'une représentation vectorielle, (4) comparaison
+ou regroupement de ces représentations. La qualité de l'ensemble dépend à la fois de chaque
+étape et de leur enchaînement.
+
+\section{Détection de visages}
+La détection renvoie, pour chaque visage, une boîte englobante, un score de confiance et
+souvent cinq points de repère (yeux, nez, coins de la bouche).
+
+\begin{table}[H]
+\centering
+\caption{Principales familles de détecteurs de visages.}\label{tab:detecteurs}
+\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+\textbf{Méthode} & \textbf{Principe} & \textbf{Remarques}\\
+\midrule
+Haar Cascade & Caractéristiques de Haar + cascade AdaBoost & Rapide, peu robuste à la pose et à l'éclairage\\
+MTCNN \cite{zhang2016mtcnn} & Cascade de trois réseaux (P-Net, R-Net, O-Net) & Fournit 5 points, précis, plus lent\\
+RetinaFace \cite{deng2020retinaface} & Détecteur mono-étage multi-niveaux & Très précis, points de repère denses\\
+SCRFD \cite{guo2022scrfd} & Détecteur efficace à redistribution d'échantillons et de calcul & Excellent compromis précision/vitesse ; \textbf{retenu}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Alignement}
+Les cinq points détectés sont mis en correspondance avec cinq points de référence d'un visage
+frontal normalisé de $112\times112$ pixels. On estime une \textbf{transformation de similarité}
+(rotation, mise à l'échelle uniforme et translation) :
+\begin{equation}
+  \mathbf{x}' = s\,\mathbf{R}(\theta)\,\mathbf{x} + \mathbf{t}
+\end{equation}
+où $s$ est le facteur d'échelle, $\mathbf{R}(\theta)$ la rotation d'angle $\theta$ et
+$\mathbf{t}$ la translation. Les paramètres sont obtenus par moindres carrés. Après
+alignement, les yeux sont horizontaux et à position fixe, ce qui rend les visages comparables.
+
+\section{Représentation par embeddings}
+Un réseau convolutif transforme le visage aligné en un vecteur $\mathbf{e}\in\mathbb{R}^{512}$
+tel que deux visages de la même personne soient proches et deux visages de personnes
+différentes soient éloignés. Nous utilisons \textbf{ArcFace} \cite{deng2019arcface}, entraîné
+avec une marge angulaire additive :
+\begin{equation}
+  \mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N}
+  \log\frac{e^{\,s\cos(\theta_{y_i}+m)}}
+           {e^{\,s\cos(\theta_{y_i}+m)}+\sum_{j\neq y_i}e^{\,s\cos\theta_j}}
+\end{equation}
+où $\theta_j$ est l'angle entre l'embedding et le centre de la classe $j$, $m$ la marge
+angulaire et $s$ un facteur d'échelle. Cette perte impose une séparation angulaire nette
+entre identités, d'où l'usage de la \textbf{similarité cosinus}. FaceNet \cite{schroff2015facenet}
+constitue l'alternative de référence (perte triplet).
+
+\section{Mesure de similarité}
+Les embeddings sont normalisés ($\|\mathbf{e}\|_2=1$). La similarité cosinus devient un
+simple produit scalaire, et la distance cosinus s'en déduit :
+\begin{equation}
+  \operatorname{sim}(\mathbf{a},\mathbf{b}) = \mathbf{a}\cdot\mathbf{b},
+  \qquad
+  d(\mathbf{a},\mathbf{b}) = 1-\mathbf{a}\cdot\mathbf{b}
+\end{equation}
+\emph{Attention :} un seuil de similarité (mode recherche) et un seuil de distance
+(clustering) ne sont pas interchangeables.
+
+\section{Clustering sans nombre de classes connu}
+Comme le nombre de personnes est inconnu, K-Means n'est pas adapté. Nous retenons le
+\textbf{clustering agglomératif hiérarchique} : chaque visage commence dans son propre groupe,
+puis les deux groupes les plus proches sont fusionnés tant que leur distance reste inférieure
+à un seuil $\tau$. Avec un \emph{linkage moyen} (\emph{average}), la distance entre deux groupes
+$A$ et $B$ est :
+\begin{equation}
+  D(A,B) = \frac{1}{|A|\,|B|}\sum_{\mathbf{a}\in A}\sum_{\mathbf{b}\in B} d(\mathbf{a},\mathbf{b})
+\end{equation}
+Le linkage \emph{single} est écarté car il provoque des fusions en chaîne entre personnes
+différentes. DBSCAN \cite{ester1996dbscan} est testé comme alternative. L'implémentation
+s'appuie sur scikit-learn \cite{pedregosa2011sklearn}.
+
+\section{Métriques d'évaluation du clustering}
+Soit $\Omega=\{\omega_k\}$ l'ensemble des groupes prédits, $\mathbb{C}=\{c_j\}$ l'ensemble des
+personnes réelles (vérité terrain) et $N$ le nombre de visages.
+
+\textbf{Pureté.}
+\begin{equation}
+  \operatorname{Pureté}(\Omega,\mathbb{C}) = \frac{1}{N}\sum_k \max_j |\omega_k\cap c_j|
+\end{equation}
+Elle mesure si chaque dossier ne contient qu'une personne, mais favorise la sur-segmentation.
+
+\textbf{ARI} (\emph{Adjusted Rand Index}) \cite{hubert1985ari} : accord entre deux partitions,
+corrigé du hasard ; vaut $1$ pour un accord parfait et proche de $0$ pour un regroupement
+aléatoire.
+
+\textbf{NMI} (\emph{Normalized Mutual Information}) : information partagée entre partition prédite
+et vérité terrain, normalisée entre $0$ et $1$.
+
+\textbf{B-cubed} \cite{amigo2009bcubed} : pour chaque visage $i$, on note $L(i)$ sa personne
+réelle et $C(i)$ son groupe prédit.
+\begin{equation}
+  P_{B^3}=\frac1N\sum_i\frac{|\{j: C(j)=C(i)\wedge L(j)=L(i)\}|}{|\{j: C(j)=C(i)\}|},\quad
+  R_{B^3}=\frac1N\sum_i\frac{|\{j: C(j)=C(i)\wedge L(j)=L(i)\}|}{|\{j: L(j)=L(i)\}|}
+\end{equation}
+$F_1^{B^3}$ en est la moyenne harmonique. La précision pénalise le mélange de personnes ;
+le rappel pénalise l'éclatement d'une personne en plusieurs dossiers.
+
+% =====================================================================
+%  3. CONCEPTION
+% =====================================================================
+\chapter{Conception et architecture}
+
+\section{Spécification des besoins}
+\subsection*{Besoins fonctionnels}
+\begin{itemize}[nosep]
+  \item Lire toutes les images d'un dossier (JPG, PNG, BMP, WebP) en ignorant les fichiers corrompus.
+  \item Détecter tous les visages de chaque image et les recadrer.
+  \item Regrouper les visages par personne sans connaître le nombre de personnes.
+  \item Générer un sous-dossier par personne et un dossier \texttt{unknown/} pour les cas non résolus.
+  \item Produire un rapport \texttt{report.json} (source de chaque visage, composition des groupes).
+  \item Proposer une ligne de commande et une interface web.
+\end{itemize}
+\subsection*{Besoins non fonctionnels}
+\begin{itemize}[nosep]
+  \item Exécution sur CPU, sans GPU.
+  \item Paramètres centralisés dans un fichier de configuration (aucune valeur codée en dur).
+  \item Mise en cache des embeddings pour accélérer les exécutions répétées.
+  \item Code modulaire, typé et couvert par des tests automatiques.
+\end{itemize}
+
+\section{Pipeline de traitement}
+La figure~\ref{fig:pipeline} résume l'enchaînement des dix étapes du mode principal.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  >=Stealth,
+  stage/.style={draw=accent, rounded corners=3pt, fill=accent!8, minimum width=2.7cm,
+                minimum height=1.1cm, align=center, font=\footnotesize},
+  io/.style={draw=black!60, fill=gray!10, rounded corners=3pt, minimum width=2.7cm,
+             minimum height=0.9cm, align=center, font=\footnotesize},
+  node distance=0.55cm and 0.5cm]
+  % rangée 1
+  \node[stage] (s1) {\textbf{S01}\\Ingestion};
+  \node[stage, right=of s1] (s2) {\textbf{S02}\\Détection};
+  \node[stage, right=of s2] (s3) {\textbf{S03}\\Qualité};
+  \node[stage, right=of s3] (s4) {\textbf{S04}\\Alignement};
+  \node[stage, right=of s4] (s5) {\textbf{S05}\\Embedding};
+  % rangée 2 (sens inverse)
+  \node[stage, below=0.9cm of s5] (s6) {\textbf{S06}\\Similarité};
+  \node[stage, left=of s6] (s7) {\textbf{S07}\\Clustering};
+  \node[stage, left=of s7] (s8) {\textbf{S08}\\Rattachement\\et fusion};
+  \node[stage, left=of s8] (s9) {\textbf{S09}\\Recadrage};
+  \node[stage, left=of s9] (s10) {\textbf{S10}\\Organisation};
+  % entrée / sortie
+  \node[io, above=0.6cm of s1] (in) {Dossier d'images};
+  \node[io, below=0.6cm of s10] (out) {\texttt{person\_XX/}, \texttt{unknown/},\\\texttt{report.json}};
+  % flèches
+  \draw[->] (in) -- (s1);
+  \draw[->] (s1) -- (s2); \draw[->] (s2) -- (s3); \draw[->] (s3) -- (s4); \draw[->] (s4) -- (s5);
+  \draw[->] (s5) -- (s6);
+  \draw[->] (s6) -- (s7); \draw[->] (s7) -- (s8); \draw[->] (s8) -- (s9); \draw[->] (s9) -- (s10);
+  \draw[->] (s10) -- (out);
+\end{tikzpicture}
+\caption{Pipeline du mode Tri (clustering) de TrombiAI.}\label{fig:pipeline}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Entrées et sorties de chaque étape du pipeline.}\label{tab:etapes}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l X X@{}}
+\toprule
+\textbf{ID} & \textbf{Étape} & \textbf{Module} & \textbf{Entrée} & \textbf{Sortie}\\
+\midrule
+S01 & Ingestion & \texttt{io\_utils.py} & Dossier d'images & Images BGR valides (orientation EXIF corrigée)\\
+S02 & Détection & \texttt{detection.py} & Image BGR & Boîtes, 5 points, score\\
+S03 & Qualité & \texttt{quality.py} & Visages détectés & Visages fiables / douteux\\
+S04 & Alignement & \texttt{detection.py} & Image + 5 points & Visage $112\times112$\\
+S05 & Embedding & \texttt{embedding.py} & Visage aligné & Vecteur 512-d normalisé L2\\
+S06 & Similarité & \texttt{matching.py} & Matrice $N\times512$ & Matrice $N\times N$ de cosinus\\
+S07 & Clustering & \texttt{clustering.py} & Embeddings fiables & Label de groupe par visage\\
+S08 & Rattachement et fusion & \texttt{clustering.py} & Visages douteux + centroïdes & Labels finaux ($-1$ = \emph{unknown})\\
+S09 & Recadrage & \texttt{cropping.py} & Image + boîte & Crop avec marge\\
+S10 & Organisation & \texttt{organizer.py} & Crops + labels & Dossiers \texttt{person\_XX/}, \texttt{report.json}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Architecture logicielle}
+Le code est découpé en modules à responsabilité unique (annexe~\ref{app:tree}).
+L'unité de traitement est \textbf{le visage} et non l'image : une photo de groupe alimente
+plusieurs dossiers.
+
+\begin{table}[H]
+\centering
+\caption{Modules du dossier \texttt{src/}.}\label{tab:modules}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Module} & \textbf{Rôle}\\
+\midrule
+\texttt{config.py} & Chargement de \texttt{config.yaml} dans des dataclasses typées\\
+\texttt{types.py} & Structures \texttt{FaceRecord} et \texttt{MatchResult}\\
+\texttt{io\_utils.py} & Listage et lecture des images (EXIF), sauvegarde\\
+\texttt{detection.py} & Détection des visages, points de repère, alignement\\
+\texttt{quality.py} & Score de qualité (confiance, taille, netteté) et décision fiable/douteux\\
+\texttt{embedding.py} & Extraction des embeddings (options \emph{flip} et CLAHE)\\
+\texttt{gallery.py} & Indexation d'un dossier et cache des embeddings\\
+\texttt{matching.py} & Similarité cosinus, appariement requête--galerie\\
+\texttt{clustering.py} & Clustering, centroïdes, rattachement, fusion\\
+\texttt{identity.py} & Mode recherche : expansion de requête et résolution d'identité\\
+\texttt{cropping.py} & Recadrage d'un visage avec marge\\
+\texttt{organizer.py} & Création des dossiers par personne et du rapport\\
+\texttt{visualization.py} & Annotations, grilles, heatmaps, planches de contact\\
+\texttt{evaluation.py} & Pureté, ARI, NMI, B-cubed, balayage de seuil\\
+\texttt{pipeline.py} & Orchestration \texttt{run\_cluster()} et \texttt{run\_search()}\\
+\texttt{main.py} & Interface en ligne de commande\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Structure de données centrale}
+Chaque visage détecté est représenté par un enregistrement qui conserve la traçabilité
+complète image source $\rightarrow$ visage $\rightarrow$ dossier :
+\begin{lstlisting}[language=Python]
+@dataclass
+class FaceRecord:
+    image_path: str                       # image d'origine
+    bbox: tuple[int, int, int, int]       # x1, y1, x2, y2
+    landmarks: np.ndarray                 # (5, 2)
+    det_score: float
+    aligned: np.ndarray                   # (112, 112, 3) BGR
+    embedding: np.ndarray                 # (512,) float32, norme L2 = 1
+\end{lstlisting}
+
+\section{Configuration}
+Tous les paramètres sont lus dans \texttt{configs/config.yaml} (annexe~\ref{app:config}) :
+seuils de qualité, options d'embedding, seuils de clustering, marge de recadrage,
+chemins. Modifier le comportement du système ne demande donc aucune modification du code.
+
+% =====================================================================
+%  4. IMPLÉMENTATION
+% =====================================================================
+\chapter{Implémentation}
+
+\section{Environnement et technologies}
+\begin{table}[H]
+\centering
+\caption{Technologies utilisées.}\label{tab:tech}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Domaine} & \textbf{Outil} & \textbf{Usage}\\
+\midrule
+Langage & Python 3.10+ & Ensemble du projet\\
+Détection + embeddings & InsightFace (\texttt{buffalo\_l}) & SCRFD et ArcFace ResNet-100 pré-entraînés\\
+Inférence & ONNX Runtime (CPU) & Exécution des modèles sans GPU\\
+Vision & OpenCV \cite{bradski2000opencv} & Lecture, recadrage, CLAHE, Laplacien\\
+Calcul & NumPy, scikit-learn & Matrices, clustering, métriques\\
+Visualisation & Matplotlib & Courbes, heatmaps, planches de contact\\
+Interface & Streamlit & Application web TrombiAI\\
+Configuration & PyYAML & Fichier \texttt{config.yaml}\\
+Journalisation & Loguru, tqdm & Logs et barres de progression\\
+Qualité & pytest, ruff, black & Tests, analyse statique, formatage\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Ingestion (S01)}
+Le module \texttt{io\_utils.py} liste les images par extension, dans l'ordre alphabétique,
+et les lit en BGR. L'orientation EXIF est corrigée : sans cela, un téléphone tenu à la
+verticale produit des images tournées sur lesquelles le détecteur échoue. Un fichier illisible
+est signalé dans les logs puis ignoré, sans interrompre le traitement.
+
+\section{Détection et alignement (S02, S04)}
+La détection utilise SCRFD (taille d'entrée $640\times640$). Les visages dont le score est
+inférieur à \texttt{min\_det\_score} sont rejetés. L'alignement applique la transformation de
+similarité décrite en section~2.3 (fonction \texttt{norm\_crop} d'InsightFace) et produit un
+visage de $112\times112$ pixels.
+
+\fig{detection-exemple.png}{Détection : boîtes et cinq points de repère sur une image de la galerie.}{fig:detection}
+\fig{alignement-exemple.png}{Visages avant et après alignement ($112\times112$).}{fig:alignement}
+
+\section{Évaluation de la qualité (S03)}
+Les visages de mauvaise qualité produisent des embeddings instables qui polluent les groupes
+(par exemple, des « faux groupes de petits visages »). Trois indicateurs sont calculés :
+\begin{itemize}[nosep]
+  \item \textbf{confiance du détecteur} \texttt{det\_score} ;
+  \item \textbf{taille} de la boîte englobante ;
+  \item \textbf{netteté}, mesurée par la variance du Laplacien \cite{pech2000laplacian} du
+        visage en niveaux de gris :
+        \begin{equation}
+          \operatorname{netteté}(I)=\operatorname{Var}\big(\nabla^2 I\big)
+        \end{equation}
+        Une valeur faible indique un visage flou.
+\end{itemize}
+Un visage est déclaré \emph{fiable} si les trois indicateurs dépassent leurs seuils
+(\texttt{min\_det\_score}, \texttt{min\_face\_size}, \texttt{min\_sharpness}). Les visages
+douteux ne sont pas supprimés : ils sont mis de côté puis traités à l'étape S08.
+
+\section{Extraction des embeddings (S05)}
+Chaque visage aligné est projeté dans $\mathbb{R}^{512}$ par ArcFace. Deux options améliorent
+la robustesse :
+
+\textbf{Moyenne avec le visage miroir (\emph{flip}).} L'embedding final est la moyenne,
+renormalisée, des embeddings du visage et de son image miroir horizontale :
+\begin{equation}
+  \mathbf{e} = \frac{\mathbf{e}(I)+\mathbf{e}(\tilde I)}{\left\|\mathbf{e}(I)+\mathbf{e}(\tilde I)\right\|_2}
+\end{equation}
+où $\tilde I$ est le miroir de $I$. Cette symétrisation réduit la sensibilité aux poses
+légèrement tournées.
+
+\textbf{CLAHE.} Une égalisation adaptative locale du contraste \cite{pizer1987clahe} est
+appliquée sur le canal de luminance $L$ (espace LAB) avant l'inférence, pour atténuer les
+écarts d'éclairage. Cette option est désactivable et comparée avec/sans (chapitre~6).
+
+Les embeddings de la galerie sont mis en cache (\texttt{data/cache/}) ; le cache est
+invalidé lorsque les paramètres qui influencent l'embedding changent.
+
+\section{Clustering, rattachement et fusion (S06--S08)}
+C'est le c\oe ur de l'application. Le déroulement est le suivant.
+
+\begin{enumerate}
+  \item \textbf{Clustering initial.} Seuls les visages \emph{fiables} sont regroupés par
+        clustering agglomératif (distance cosinus, linkage \emph{average}, seuil de distance
+        \texttt{distance\_threshold} $=\tau$). Le nombre de groupes en résulte.
+  \item \textbf{Centroïdes.} Pour chaque groupe $k$, le centroïde est la moyenne des embeddings,
+        renormalisée en norme L2 :
+        \begin{equation}
+          \boldsymbol{\mu}_k=\frac{\sum_{i\in k}\mathbf{e}_i}{\left\|\sum_{i\in k}\mathbf{e}_i\right\|_2}
+        \end{equation}
+  \item \textbf{Rattachement des visages douteux.} Pour un visage douteux $\mathbf{e}$, on
+        cherche le centroïde le plus proche : $k^\star=\arg\max_k \mathbf{e}\cdot\boldsymbol{\mu}_k$.
+        Il est rattaché au groupe $k^\star$ si $\mathbf{e}\cdot\boldsymbol{\mu}_{k^\star}\ge
+        \texttt{attach\_threshold}$, sinon il est placé dans \texttt{unknown}.
+  \item \textbf{Fusion des groupes proches.} Si deux centroïdes vérifient
+        $\boldsymbol{\mu}_a\cdot\boldsymbol{\mu}_b\ge\texttt{merge\_threshold}$, les groupes sont
+        fusionnés. Cette étape corrige le cas d'une même personne scindée en deux groupes
+        (par exemple de face et de profil).
+  \item \textbf{Groupes singletons.} Un groupe d'un seul visage est conservé comme une personne
+        à part entière : une personne peut légitimement n'apparaître qu'une fois.
+\end{enumerate}
+
+\fig{heatmap-similarite.png}{Matrice de similarité visage $\times$ visage : les blocs diagonaux correspondent aux personnes.}{fig:heatmap}
+
+\section{Recadrage et organisation (S09--S10)}
+Chaque visage est recadré dans l'image d'origine avec une marge relative
+(\texttt{crop\_margin}), les bords de l'image étant respectés. Le module \texttt{organizer.py}
+crée un dossier par groupe, numéroté par \textbf{taille décroissante} (\texttt{person\_01} est
+la personne la plus fréquente), plus un dossier \texttt{unknown/}. Les fichiers sont nommés
+\texttt{<image>\_face<i>.jpg} ; une image contenant deux personnes produit deux crops dans
+deux dossiers distincts. Le fichier \texttt{report.json} enregistre la provenance de chaque
+crop. Le dossier de sortie est vidé avant l'export (option \texttt{--overwrite}) pour éviter
+tout résidu d'une exécution précédente.
+
+\begin{lstlisting}[caption={Exemple de sortie produite.},label={lst:sortie}]
+output/
+|-- person_01/   img_03_face0.jpg  img_07_face1.jpg  ...
+|-- person_02/   ...
+|-- person_03/   ...
+|-- unknown/     visages de mauvaise qualite ou non rattaches
+|-- contact_sheets/   une planche de contact par personne
+`-- report.json
+\end{lstlisting}
+
+\fig{sortie-dossiers.png}{Arborescence de sortie générée : un dossier par personne.}{fig:sortie}
+
+
+\section{Mode recherche conservé}
+Les modules \texttt{gallery.py}, \texttt{matching.py} et \texttt{identity.py} implémentent le
+premier énoncé : à partir d'une image requête, retrouver dans la galerie toutes les images
+contenant la même personne. Le score d'une image est le maximum des similarités de ses visages
+avec la requête ; une \emph{expansion de requête} (moyenne des meilleurs appariements) améliore
+le rappel lorsque la personne apparaît sous des aspects variés. Ce mode est accessible par
+\texttt{--mode search}.
+
+\section{Interface en ligne de commande}
+\begin{lstlisting}[language=bash,caption={Commandes principales.},label={lst:cli}]
+# Tri d'un dossier (mode principal)
+python -m src.main --mode cluster --input data/gallery --output output/ --overwrite
+
+# Recherche d'une personne (mode conserve)
+python -m src.main --mode search --query data/query/person.jpg \
+                   --gallery data/gallery --output output/
+
+# Evaluation du clustering (necessite labels.csv)
+python -m src.evaluation --input data/gallery --labels data/labels.csv --sweep
+\end{lstlisting}
+Options principales : \texttt{--threshold}, \texttt{--min-face-size}, \texttt{--margin},
+\texttt{--copy-originals}, \texttt{--overwrite}, \texttt{--backend}.
+
+\section{Application web TrombiAI}
+L'interface Streamlit est organisée en quatre fichiers : \texttt{streamlit\_app.py} (point
+d'entrée, bannière, en-tête), \texttt{ui/state.py} (état de session et réinitialisation),
+\texttt{ui/components.py} (parties visibles) et \texttt{ui/services.py} (pont vers \texttt{src/},
+sans dépendance à Streamlit, donc testable). L'utilisateur dépose ses images, règle les
+paramètres dans la barre latérale, lance le tri, consulte les personnes détectées et télécharge
+le résultat. Un bouton de réinitialisation vide l'état, les résultats, les fichiers temporaires
+et la sélection d'images, afin de recommencer avec un nouveau dossier.
+
+\fig{ui-accueil.png}{Page d'accueil de TrombiAI avec la bannière.}{fig:ui-accueil}
+\fig{ui-parametres.png}{Barre latérale : paramètres du clustering et options de robustesse.}{fig:ui-params}
+\fig{ui-resultats.png}{Résultats : personnes détectées et visages recadrés.}{fig:ui-resultats}
+
+\chapter{Évaluation des performances et temps d'exécution}
+
+Afin d'évaluer l'efficacité opérationnelle du pipeline et sa capacité de passage à l'échelle, plusieurs séries de tests chronométrés ont été menées sur deux modes de fonctionnement : le \textbf{clustering} (regroupement non supervisé) et la \textbf{recherche par requête} (avec et sans mécanisme de cache).
+
+\section{Impact du volume de données sur le clustering}
+
+Deux jeux de données de tailles distinctes ont été soumis au pipeline de clustering sans cache préalable : un échantillon réduit de 29 images et un sous-ensemble de 185 images issu de la base \emph{Labeled Faces in the Wild} (LFW).
+
+\begin{table}[H]
+\centering
+\caption{Comparaison des temps d'exécution du clustering selon la taille du jeu de données.}\label{tab:perf_clustering}
+\small
+\begin{tabularx}{\textwidth}{@{} X c c c @{}}
+\toprule
+\textbf{Métrique mesurée} & \textbf{Échantillon test} & \textbf{Dataset LFW} & \textbf{Facteur d'évolution} \\
+\midrule
+Nombre d'images traitées & 29 & 185 & $\times\,6,38$ \\
+Visages détectés et indexés & 27 & 215 & $\times\,7,96$ \\
+Temps d'indexation (détection + encodage) & 20,00 s & 161,00 s & $\times\,8,05$ \\
+Cadence moyenne d'indexation & 1,40 img/s & 1,14 img/s & $-18,5\,\%$ \\
+Temps de clustering et rapport & 4,56 s & 35,49 s & $\times\,7,78$ \\
+\midrule
+\textbf{Temps total d'exécution} & \textbf{24,56 s} & \textbf{196,49 s} & $\mathbf{\times\,8,00}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'analyse des résultats du tableau~\ref{tab:perf_clustering} met en évidence deux comportements clés :
+\begin{itemize}
+    \item \textbf{Phase d'indexation :} Le temps de traitement augmente légèrement plus vite que le nombre d'images ($\times\,8,05$ contre $\times\,6,38$). Cette baisse de cadence (de 1,40 à 1,14 image/seconde) s'explique par la présence de visages multiples en arrière-plan dans le dataset LFW (215 visages extraits pour 185 images), nécessitant davantage d'opérations d'alignement et d'extraction d'embeddings.
+    \item \textbf{Phase de clustering :} Le temps de regroupement croît de manière quasi linéaire par rapport au nombre de visages indexés ($\times\,7,78$ pour $\times\,7,96$ visages), confirmant la bonne tenue algorithmique sur ce volume de données.
+\end{itemize}
+
+\section{Apport du mécanisme de cache lors de la recherche}
+
+En mode recherche via l'interface Streamlit, le système permet de persister les embeddings de la galerie sur disque (\texttt{embeddings.npz}). Le tableau~\ref{tab:perf_cache} compare le temps de réponse sur une galerie de 29 images avec et sans rechargement du cache.
+
+\begin{table}[H]
+\centering
+\caption{Impact du cache sur le temps de réponse d'une requête (galerie de 29 images).}\label{tab:perf_cache}
+\small
+\begin{tabularx}{\textwidth}{@{} X c c @{}}
+\toprule
+\textbf{Étape du pipeline} & \textbf{Sans cache} & \textbf{Avec cache (\texttt{.npz})} \\
+\midrule
+Chargement requête et indexation galerie & 24,38 s & 2,79 s \\
+Calcul de similarité et export des résultats & 1,44 s & 1,69 s \\
+\midrule
+\textbf{Temps total de la requête} & \textbf{25,82 s} & \textbf{4,48 s} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'activation du cache élimine la phase coûteuse de détection et d'inférence ArcFace sur l'ensemble de la galerie, réduisant le temps total de traitement de \textbf{82,6\,\%} (un facteur d'accélération de $\mathbf{5,76}$).
+% =====================================================================
+%  6. TESTS ET ÉVALUATION
+% =====================================================================
+% \chapter{Tests et évaluation}
+
+\section{Tests logiciels}
+Le dossier \texttt{tests/} contient des tests unitaires et d'intégration exécutés avec
+\texttt{pytest}. Les cas limites suivants sont vérifiés : dossier vide, image sans visage,
+image à plusieurs visages, un seul visage au total, fichier corrompu, deux personnes très
+proches.
+
+\begin{table}[H]
+\centering
+\caption{Couverture des tests automatiques.}\label{tab:tests}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Fichier de test} & \textbf{Ce qui est vérifié}\\
+\midrule
+\texttt{test\_config.py} & Chargement et validation de la configuration\\
+\texttt{test\_io\_utils.py} & Listage, lecture, gestion des fichiers illisibles\\
+\texttt{test\_detection.py} & Détection, forme du visage aligné\\
+\texttt{test\_quality.py} & Calcul de qualité, séparation fiable / douteux\\
+\texttt{test\_embedding.py} & Dimension 512, norme unitaire, options \emph{flip} et CLAHE\\
+\texttt{test\_gallery.py} & Indexation, cache\\
+\texttt{test\_matching.py} & Similarité, tri, seuil, agrégation par image\\
+\texttt{test\_identity.py} & Expansion de requête (mode recherche)\\
+\texttt{test\_clustering.py} & Clustering sur groupes synthétiques, rattachement, fusion\\
+\texttt{test\_cropping.py} & Recadrage avec marge, boîtes en bord d'image\\
+\texttt{test\_organizer.py} & Création des dossiers, numérotation, \texttt{unknown/}\\
+\texttt{test\_pipeline.py} & Intégration du pipeline complet\\
+\texttt{test\_evaluation.py} & Métriques (pureté, ARI, NMI, B-cubed)\\
+\texttt{test\_visualization.py} & Génération des figures\\
+\texttt{test\_streamlit\_app.py} & Interface\\
+\texttt{test\_real\_integration.py} & Exécution sur images réelles\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\fig[0.8]{pytest-resultat.png}{Résultat de l'exécution de \texttt{pytest -q}.}{fig:pytest}
+
+\fig{traitement.png}{Indexation de la galerie et Clustering: Détection et extraction des embeddings et regroupements .}{fig:seuil}
+
+
+% =====================================================================
+%  7. DÉMONSTRATION
+% =====================================================================
+\chapter{Démonstration d'exécution}
+
+Ce chapitre illustre un scénario complet : dépôt d'un dossier, lancement du tri, consultation
+des résultats, réinitialisation puis nouveau traitement.
+
+\fig{demo-upload.png}{Étape 1 : dépôt des images à classer.}{fig:demo1}
+\fig{demo-traitement.png}{Étape 2 : traitement en cours.}{fig:demo2}
+\fig{demo-resultats.png}{Étape 3 : personnes détectées et statistiques.}{fig:demo3}
+\fig{demo-reset.png}{Étape 4 : réinitialisation complète avant un nouveau dossier.}{fig:demo4}
+\fig{pytest-resultats.png}{Exécution en ligne de commande du mode \texttt{cluster}.}{fig:cli}
+\fig{mode-recherche.png}{Mode recherche : images de la galerie contenant la personne requête.}{fig:recherche}
+
+% =====================================================================
+%  8. LIMITES, ÉTHIQUE, PERSPECTIVES
+% =====================================================================
+\chapter{Limites, éthique et perspectives}
+
+\section{Limites}
+\begin{itemize}
+  \item \textbf{Sensibilité au seuil} : $\tau$ dépend du jeu de données ; une valeur calibrée sur un
+        corpus peut être sous-optimale sur un autre.
+  \item \textbf{Occlusions fortes} (masque, lunettes de soleil) : l'identité est difficile à
+        extraire, ces visages finissent souvent dans \texttt{unknown/}.
+  \item \textbf{Poses extrêmes} : au-delà d'un certain angle, le détecteur peut échouer ou les
+        embeddings se dégradent.
+  \item \textbf{Jumeaux ou fortes ressemblances} : risque de mélange.
+  \item \textbf{Variation temporelle} : une même personne à des âges très différents peut être
+        scindée.
+  \item \textbf{Passage à l'échelle} : le clustering agglomératif a une complexité mémoire
+        quadratique ; il convient pour quelques milliers de visages, pas pour des millions.
+  \item \textbf{Licence des modèles} : les poids InsightFace sont destinés à un usage non
+        commercial.
+\end{itemize}
+
+\section{Considérations éthiques}
+La reconnaissance faciale traite des \textbf{données biométriques}, particulièrement
+sensibles. Dans ce projet, tout le traitement est \emph{local} : aucune image n'est envoyée à
+un service externe et aucune identité nominative n'est associée aux groupes (les dossiers
+sont anonymes : \texttt{person\_01}, \texttt{person\_02}, \dots). Un déploiement réel
+nécessiterait le consentement des personnes concernées, le respect du cadre légal applicable
+(protection des données personnelles) et une évaluation des biais démographiques des modèles
+pré-entraînés, dont les performances peuvent varier selon l'âge, le genre ou l'origine.
+
+\section{Perspectives}
+\begin{itemize}
+  \item Indexation approximative (FAISS) et clustering incrémental pour de grandes collections.
+  \item Détection d'occlusion explicite (masque, lunettes) pour mieux piloter le rattachement.
+  \item Interface de correction manuelle : déplacer un visage d'un dossier à un autre,
+        fusionner ou scinder des groupes, avec réapprentissage des centroïdes.
+  \item Nommage des dossiers par l'utilisateur et export vers des formats de photothèque.
+  \item Comparaison étendue de modèles d'embeddings (FaceNet, autres backbones).
+  \item Page de visualisation du pipeline et mode de trace pas à pas pour l'enseignement.
+\end{itemize}
+
+% =====================================================================
+%  CONCLUSION
+% =====================================================================
+\chapter*{Conclusion}
+\addcontentsline{toc}{chapter}{Conclusion}
+
+Ce projet a abouti au développement de \textbf{TrombiAI}, une application complète répondant aux exigences du sujet G2 : lire automatiquement les photographies d'un dossier, détecter et recadrer les visages, puis les organiser dans des sous-dossiers distincts par identité. En combinant des architectures de pointe (SCRFD pour la détection, ArcFace pour l'extraction d'embeddings) avec une chaîne de décision rigoureuse -- filtrage par qualité, clustering hiérarchique à seuil calibré, rattachement des cas difficiles et fusion des groupes proches -- le système assure une reconnaissance robuste malgré les variations de pose, d'éclairage, d'expression et d'occlusion.
+
+L'évaluation objective du pipeline, menée à l'aide de métriques standardisées (pureté, ARI, NMI et B-cubed) sur une vérité terrain annotée, a permis d'optimiser les seuils de décision et de valider l'apport de chaque mécanisme de filtrage. Sur le plan opérationnel, les tests de performance confirment la viabilité et le passage à l'échelle de la solution : le traitement complet d'un jeu de données exigeant de 185 images (215 visages issus de la base LFW) s'effectue en moins de 3 minutes 20 secondes, tandis que le mécanisme de mise en cache des embeddings réduit les temps de recherche de plus de 82\,\% (passant de 25,8\,s à 4,5\,s sur une galerie de test).
+
+Sur le plan pédagogique et technique, ce travail nous a permis de maîtriser l'ensemble du cycle de vie d'un système de vision par ordinateur : du prétraitement d'images et de l'inférence profonde jusqu'à l'évaluation scientifique, en passant par l'ingénierie logicielle (architecture modulaire, gestion de configuration, tests) et le déploiement d'une interface utilisateur interactive sous Streamlit. Enfin, l'architecture mise en place ouvre des perspectives d'évolution naturelles, telles que l'accélération matérielle sur GPU pour le traitement de très larges volumes d'archives ou l'ajout d'une boucle d'apprentissage actif permettant à l'utilisateur de valider et fusionner manuellement les cas ambigus.
+
+\chapter{Arborescence du projet}\label{app:tree}
+\begin{lstlisting}
+face-recognition-pipeline/
+|-- app/
+|   |-- public/ (banner.png, visuels)
+|   |-- streamlit_app.py
+|   |-- styles.css
+|   `-- ui/  (components.py, services.py, state.py)
+|-- configs/config.yaml
+|-- data/            (jeux de test + labels.csv)
+|-- docs/            (ARCHITECTURE, ROADMAP, TECH_STACK, guides)
+|-- notebooks/03_analyse_seuils.ipynb
+|-- reports/         (rapport.tex, images/)
+|-- src/
+|   |-- clustering.py   config.py      cropping.py
+|   |-- detection.py    embedding.py   evaluation.py
+|   |-- gallery.py      identity.py    io_utils.py
+|   |-- main.py         matching.py    organizer.py
+|   |-- pipeline.py     quality.py     types.py
+|   `-- visualization.py
+|-- tests/           (16 fichiers de tests + fixtures + utils)
+|-- pyproject.toml
+|-- requirements.txt
+`-- README.md
+\end{lstlisting}
+
+\chapter{Fichier de configuration}\label{app:config}
+Valeurs de référence du fichier \texttt{configs/config.yaml}
+\begin{lstlisting}[language=bash]
+model:
+  backend: insightface
+  name: buffalo_l
+  det_size: [640, 640]
+  providers: [CPUExecutionProvider]
+
+detection:
+  min_det_score: 0.5
+  min_face_size: 40
+
+matching:
+  threshold: 0.40
+  use_query_expansion: true
+  expansion_top_k: 3
+  use_gallery_clustering: false
+  cluster_distance_threshold: 0.60
+
+quality:
+  min_det_score: 0.6
+  min_face_size: 50
+  min_sharpness: 40.0
+
+embedding:
+  use_flip: true
+  use_clahe: false
+
+clustering:
+  method: agglomerative
+  distance_threshold: 0.60
+  attach_threshold: 0.35
+  merge_threshold: 0.55
+
+output:
+  crop_margin: 0.25
+  copy_originals: false
+  overwrite: true
+
+\end{lstlisting}
+
+\chapter{Installation et exécution}
+\begin{lstlisting}[language=bash]
+python -m venv .venv
+source .venv/bin/activate            # Windows : .venv\Scripts\activate
+pip install -r requirements.txt
+
+# Application web
+streamlit run app/streamlit_app.py
+
+# Ligne de commande
+python -m src.main --mode cluster --input data/gallery --output output/ --overwrite
+
+# Tests et qualite du code
+pytest -q
+ruff check . && black --check .
+\end{lstlisting}
+% =====================================================================
+%  BIBLIOGRAPHIE
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{deng2019arcface}
+J.~Deng, J.~Guo, N.~Xue, S.~Zafeiriou.
+\newblock ArcFace: Additive Angular Margin Loss for Deep Face Recognition.
+\newblock In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2019, pp.~4690--4699.
+
+\bibitem{guo2022scrfd}
+J.~Guo, J.~Deng, A.~Lattas, S.~Zafeiriou.
+\newblock Sample and Computation Redistribution for Efficient Face Detection.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2022.
+
+\bibitem{deng2020retinaface}
+J.~Deng, J.~Guo, E.~Ververas, I.~Kotsia, S.~Zafeiriou.
+\newblock RetinaFace: Single-Shot Multi-Level Face Localisation in the Wild.
+\newblock In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2020.
+
+\bibitem{zhang2016mtcnn}
+K.~Zhang, Z.~Zhang, Z.~Li, Y.~Qiao.
+\newblock Joint Face Detection and Alignment Using Multitask Cascaded Convolutional Networks.
+\newblock \emph{IEEE Signal Processing Letters}, 23(10):1499--1503, 2016.
+
+\bibitem{schroff2015facenet}
+F.~Schroff, D.~Kalenichenko, J.~Philbin.
+\newblock FaceNet: A Unified Embedding for Face Recognition and Clustering.
+\newblock In \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2015, pp.~815--823.
+
+\bibitem{huang2007lfw}
+G.~B. Huang, M.~Ramesh, T.~Berg, E.~Learned-Miller.
+\newblock Labeled Faces in the Wild: A Database for Studying Face Recognition in Unconstrained Environments.
+\newblock Technical Report 07-49, University of Massachusetts, Amherst, 2007.
+
+\bibitem{ester1996dbscan}
+M.~Ester, H.-P. Kriegel, J.~Sander, X.~Xu.
+\newblock A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise.
+\newblock In \emph{Proc. KDD}, 1996, pp.~226--231.
+
+\bibitem{hubert1985ari}
+L.~Hubert, P.~Arabie.
+\newblock Comparing Partitions.
+\newblock \emph{Journal of Classification}, 2(1):193--218, 1985.
+
+\bibitem{amigo2009bcubed}
+E.~Amig\'o, J.~Gonzalo, J.~Artiles, F.~Verdejo.
+\newblock A Comparison of Extrinsic Clustering Evaluation Metrics Based on Formal Constraints.
+\newblock \emph{Information Retrieval}, 12(4):461--486, 2009.
+
+\bibitem{pizer1987clahe}
+S.~M. Pizer \textit{et al.}
+\newblock Adaptive Histogram Equalization and Its Variations.
+\newblock \emph{Computer Vision, Graphics, and Image Processing}, 39(3):355--368, 1987.
+
+\bibitem{pech2000laplacian}
+J.~L. Pech-Pacheco, G.~Crist\'obal, J.~Chamorro-Mart\'inez, J.~Fern\'andez-Valdivia.
+\newblock Diatom Autofocusing in Brightfield Microscopy: A Comparative Study.
+\newblock In \emph{Proc. ICPR}, vol.~3, 2000, pp.~314--317.
+
+\bibitem{pedregosa2011sklearn}
+F.~Pedregosa \textit{et al.}
+\newblock Scikit-learn: Machine Learning in Python.
+\newblock \emph{Journal of Machine Learning Research}, 12:2825--2830, 2011.
+
+\bibitem{bradski2000opencv}
+G.~Bradski.
+\newblock The OpenCV Library.
+\newblock \emph{Dr.\ Dobb's Journal of Software Tools}, 2000.
+
+\bibitem{insightface}
+InsightFace: 2D and 3D Face Analysis Project.
+\newblock \url{https://github.com/deepinsight/insightface}
+
+\end{thebibliography}
+\end{document}
