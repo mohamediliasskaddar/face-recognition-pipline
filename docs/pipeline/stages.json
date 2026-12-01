@@ -1,0 +1,454 @@
+{
+  "modes": {
+    "cluster": {
+      "id": "cluster",
+      "title": "Mode Tri (Clustering par Identité)",
+      "description": "Organisation automatique d'un dossier de photos non triées en dossiers par personne (person_01, person_02, ..., unknown).",
+      "flow_summary": "Dossier d'images ➔ S01 Ingestion ➔ S02 Détection ➔ S03 Qualité ➔ S04 Alignement ➔ S05 Embedding ➔ S06 Similarité ➔ S07 Clustering ➔ S08 Rattachement ➔ S09 Recadrage ➔ S10 Organisation ➔ Dossiers triés",
+      "stages": [
+        {
+          "id": "S01",
+          "name": "Ingestion",
+          "module": "src/io_utils.py",
+          "role": "Lire et valider les images du dossier d'entrée ; ignorer les fichiers corrompus.",
+          "input": "Dossier d'images (jpg, png, bmp, webp)",
+          "output": "Liste d'images BGR valides (EXIF corrigé) + liste des fichiers ignorés",
+          "dataTypeInput": "folder",
+          "dataTypeOutput": "image",
+          "description": "Scanne récursivement le répertoire d'entrée, filtre selon les extensions supportées, charge les images via OpenCV/PIL en appliquant la correction d'orientation EXIF, et isole immédiatement tout fichier non lisible sans interrompre le traitement global.",
+          "parameters": [
+            {
+              "name": "valid_extensions",
+              "default": "[.jpg, .jpeg, .png, .bmp, .webp]",
+              "description": "Formats d'images acceptés"
+            },
+            {
+              "name": "max_images",
+              "default": "None (illimité)",
+              "description": "Plafond optionnel du nombre d'images traitées (utile en trace/démo)"
+            }
+          ],
+          "edge_cases": [
+            "Fichiers corrompus ou tronqués (ImageReadError)",
+            "Orientation EXIF inverse (rotation automatique par exif_transpose)",
+            "Images en niveaux de gris ou RGBA (conversion normalisée vers BGR 3 canaux)"
+          ],
+          "asset": null
+        },
+        {
+          "id": "S02",
+          "name": "Détection",
+          "module": "src/detection.py",
+          "role": "Localiser tous les visages d'une image avec le modèle SCRFD et extraire les 5 points clés faciaux.",
+          "input": "Image BGR",
+          "output": "Liste de visages : boîte (x1,y1,x2,y2), 5 points de repère, score de confiance",
+          "dataTypeInput": "image",
+          "dataTypeOutput": "face",
+          "description": "Applique le détecteur SCRFD (Sample and Computation Redistribution for Efficient Face Detection) issu d'InsightFace. Pour chaque visage détecté, le modèle fournit la boîte englobante ainsi que les coordonnées des yeux, du nez et des commissures des lèvres.",
+          "parameters": [
+            {
+              "name": "det_size",
+              "default": "(640, 640)",
+              "description": "Taille de redimensionnement pour l'inférence de détection"
+            },
+            {
+              "name": "min_det_score",
+              "default": "0.50",
+              "description": "Score minimal de confiance de détection pour retenir un visage"
+            }
+          ],
+          "edge_cases": [
+            "Aucun visage sur la photo (l'image est ignorée)",
+            "Photo de groupe avec plus de 10 visages (tous localisés individuellement)",
+            "Visages de profil ou partiellement coupés par le bord de l'image"
+          ],
+          "asset": "assets/detection_example.jpg"
+        },
+        {
+          "id": "S03",
+          "name": "Qualité",
+          "module": "src/quality.py",
+          "role": "Écarter les visages flous, trop petits ou occultés avant le clustering principal.",
+          "input": "Visages détectés + image source",
+          "output": "Visages 'fiables' / 'douteux' avec score (confiance, taille, netteté)",
+          "dataTypeInput": "face",
+          "dataTypeOutput": "face",
+          "description": "Calcule la netteté par variance du Laplacien, mesure les dimensions en pixels et pondère un score composite de qualité. Les visages qui ne satisfont pas aux exigences sont étiquetés 'douteux' et mis de côté pour ne pas biaiser la création des clusters.",
+          "parameters": [
+            {
+              "name": "min_face_size",
+              "default": "40 px",
+              "description": "Taille minimale (max(largeur, hauteur)) du visage"
+            },
+            {
+              "name": "min_sharpness",
+              "default": "50.0",
+              "description": "Seuil minimal de variance Laplacienne pour la netteté"
+            },
+            {
+              "name": "quality_threshold",
+              "default": "0.35",
+              "description": "Score composite combinant confiance, taille et netteté"
+            }
+          ],
+          "edge_cases": [
+            "Visage d'arrière-plan très flou (écarté vers les douteux)",
+            "Micro-visages sous le seuil de résolution",
+            "Éclairage très sombre ou contre-jour violent"
+          ],
+          "asset": null
+        },
+        {
+          "id": "S04",
+          "name": "Alignement",
+          "module": "src/detection.py (align)",
+          "role": "Normaliser la pose par transformation affine pour obtenir un visage centré en 112×112.",
+          "input": "Image + 5 points de repère faciaux",
+          "output": "Visage normalisé 112×112 (yeux horizontaux, échelle constante)",
+          "dataTypeInput": "face",
+          "dataTypeOutput": "face",
+          "description": "Estime une matrice de transformation de similarité affine (translation, rotation, mise à l'échelle) recalant les 5 points clés sur un gabarit canonique 2D standard (yeux alignés à l'horizontale, nez et bouche proportionnés).",
+          "parameters": [
+            {
+              "name": "target_size",
+              "default": "(112, 112)",
+              "description": "Résolution requise par le réseau de neurones ArcFace"
+            }
+          ],
+          "edge_cases": [
+            "Visage penché à 45° ou plus (redressé automatiquement à l'horizontale)",
+            "Déformation d'échelle compensée",
+            "Points clés ambigus sur profil prononcé"
+          ],
+          "asset": "assets/alignment_example.png"
+        },
+        {
+          "id": "S05",
+          "name": "Embedding",
+          "module": "src/embedding.py",
+          "role": "Projeter chaque visage dans un espace vectoriel 512-d où les visages de la même personne sont proches.",
+          "input": "Visage aligné 112×112",
+          "output": "Vecteur 512-d, float32, norme L2 = 1 (options flip et CLAHE)",
+          "dataTypeInput": "face",
+          "dataTypeOutput": "vector",
+          "description": "Extrait la signature biométrique via le réseau profond ArcFace (ResNet-50 / w600k). Si configuré, applique un rehaussement de contraste local (CLAHE) et effectue une inférence miroir (horizontal flip) moyennée pour maximiser la robustesse de l'identité.",
+          "parameters": [
+            {
+              "name": "use_flip",
+              "default": "true",
+              "description": "Moyenne l'embedding original et celui de l'image miroir (+0.02 ARI)"
+            },
+            {
+              "name": "use_clahe",
+              "default": "true",
+              "description": "Égalisation d'histogramme adaptative pour uniformiser l'éclairage"
+            }
+          ],
+          "edge_cases": [
+            "Variations drastiques d'exposition ou ombres portées",
+            "Changement de coupe de cheveux ou port de lunettes",
+            "Expression faciale marquée (sourire, grimace)"
+          ],
+          "asset": null
+        },
+        {
+          "id": "S06",
+          "name": "Similarité",
+          "module": "src/matching.py",
+          "role": "Calculer la matrice de similarité cosinus entre toutes les paires de visages fiables.",
+          "input": "Matrice N×512 d'embeddings",
+          "output": "Matrice N×N de similarités cosinus (valeurs entre -1.0 et 1.0)",
+          "dataTypeInput": "vector",
+          "dataTypeOutput": "vector",
+          "description": "Puisque tous les vecteurs sont normalisés (norme L2 = 1), la similarité cosinus s'obtient par un simple produit matriciel X · X^T. La distance cosinus est ensuite définie par 1 - similarité.",
+          "parameters": [
+            {
+              "name": "metric",
+              "default": "cosine",
+              "description": "Métrique angulaire invariante à la magnitude"
+            }
+          ],
+          "edge_cases": [
+            "Un seul visage dans tout le dossier (matrice 1x1, clustering immédiat)",
+            "Cas de sosies ou de jumeaux (similarité élevée)"
+          ],
+          "asset": "assets/similarity_example.png"
+        },
+        {
+          "id": "S07",
+          "name": "Clustering",
+          "module": "src/clustering.py",
+          "role": "Regrouper les visages d'une même personne sans connaître le nombre d'identités à l'avance.",
+          "input": "Embeddings des visages fiables + distance_threshold",
+          "output": "Label de cluster attribué à chaque visage",
+          "dataTypeInput": "vector",
+          "dataTypeOutput": "group",
+          "description": "Applique un clustering hiérarchique agglomératif (AgglomerativeClustering) avec liaison moyenne (average linkage) et métrique cosinus. Les visages se regroupent itérativement jusqu'à atteindre le seuil de coupure de distance.",
+          "parameters": [
+            {
+              "name": "distance_threshold",
+              "default": "0.60",
+              "description": "Seuil de coupure dendrogramme (plus bas = plus de sous-groupes, plus haut = fusions)"
+            },
+            {
+              "name": "linkage",
+              "default": "average",
+              "description": "Critère de liaison calculant la distance moyenne inter-groupes"
+            }
+          ],
+          "edge_cases": [
+            "Personne n'apparaissant qu'une seule fois (forme un cluster unitaire ou unknown)",
+            "Gros écarts d'apparence pour une même personne (ex: maquillage lourd)"
+          ],
+          "asset": "assets/clustering_example.png"
+        },
+        {
+          "id": "S08",
+          "name": "Rattachement / Fusion",
+          "module": "src/clustering.py",
+          "role": "Récupérer les visages douteux auprès des clusters proches et fusionner les clusters fragmentés.",
+          "input": "Visages douteux + centroïdes des clusters existants",
+          "output": "Labels finaux (-1 = unknown) ; clusters trop proches unifiés",
+          "dataTypeInput": "group",
+          "dataTypeOutput": "group",
+          "description": "Calcule le centroïde moyen de chaque identité. Les visages jugés 'douteux' à l'étape S03 sont comparés à chaque centroïde : s'ils sont suffisamment proches (attach_threshold), ils sont récupérés ; sinon, ils sont classés en 'unknown'. Puis, les clusters dont les centroïdes sont quasi-identiques sont fusionnés.",
+          "parameters": [
+            {
+              "name": "attach_threshold",
+              "default": "0.55",
+              "description": "Seuil de similarité cosinus minimale pour rattacher un visage douteux"
+            },
+            {
+              "name": "merge_threshold",
+              "default": "0.75",
+              "description": "Similarité entre centroïdes déclenchant la fusion de deux groupes"
+            }
+          ],
+          "edge_cases": [
+            "Visage flou n'appartenant à aucune personne identifiée (reste -1 unknown)",
+            "Fragmentation d'une personne en 2 groupes suite à un changement d'angle (fusion réussie)"
+          ],
+          "asset": null
+        },
+        {
+          "id": "S09",
+          "name": "Recadrage",
+          "module": "src/cropping.py",
+          "role": "Découper chaque visage dans l'image d'origine avec une marge esthétique et un ratio carré.",
+          "input": "Image source + boîte englobante originale",
+          "output": "Vignette du visage prête à être rangée (JPG haute qualité)",
+          "dataTypeInput": "image",
+          "dataTypeOutput": "image",
+          "description": "Agrandit la boîte détectée selon une marge paramétrable (ex: +25%) pour inclure le front, les cheveux et le menton, puis s'assure d'un cadrage carré centré avec gestion sécurisée des bords de l'image.",
+          "parameters": [
+            {
+              "name": "crop_margin",
+              "default": "0.25 (25%)",
+              "description": "Marge de confort ajoutée autour de la boîte détectée"
+            }
+          ],
+          "edge_cases": [
+            "Visage situé sur le bord extrême de la photo (clampage des coordonnées)",
+            "Visage rectangulaire étiré (cadrage carré centré sans déformation)"
+          ],
+          "asset": "assets/crop_example.jpg"
+        },
+        {
+          "id": "S10",
+          "name": "Organisation",
+          "module": "src/organizer.py",
+          "role": "Ranger physiquement les images dans l'arborescence finale person_XX/ triée par taille décroissante.",
+          "input": "Crops + labels finaux des personnes",
+          "output": "Dossiers person_01/, person_02/, ..., unknown/ + report.json + planches contact",
+          "dataTypeInput": "image",
+          "dataTypeOutput": "folder",
+          "description": "Trie les clusters par nombre décroissant de visages (la personne la plus fréquente devient person_01), copie les vignettes dans les sous-dossiers dédiés, génère des planches contact récapitulatives et écrit le rapport JSON d'exécution.",
+          "parameters": [
+            {
+              "name": "output_dir",
+              "default": "outputs/...",
+              "description": "Répertoire racine de destination"
+            },
+            {
+              "name": "save_crops",
+              "default": "true",
+              "description": "Enregistre les vignettes individuelles des visages"
+            }
+          ],
+          "edge_cases": [
+            "Dossier de sortie déjà existant (écrasement ou incrémentation propre)",
+            "Cluster ne contenant que des visages rejetés (regroupement sous unknown/)"
+          ],
+          "asset": null
+        }
+      ]
+    },
+    "search": {
+      "id": "search",
+      "title": "Mode Recherche (Requête 1-vers-N)",
+      "description": "Recherche toutes les apparitions d'une personne cible (photo requête) au sein d'une galerie d'images pré-indexée.",
+      "flow_summary": "Photo requête ➔ S01 Ingestion ➔ S02 Détection ➔ S04 Alignement ➔ S05 Embedding ➔ M0 Index Galerie ➔ M1 Matching Cosinus ➔ M2 Identité & Expansion ➔ Résultats classés",
+      "stages": [
+        {
+          "id": "S01",
+          "name": "Ingestion Requête",
+          "module": "src/io_utils.py",
+          "role": "Charger et valider la photo de requête soumise par l'utilisateur.",
+          "input": "Fichier image de requête",
+          "output": "Image BGR valide",
+          "dataTypeInput": "image",
+          "dataTypeOutput": "image",
+          "description": "Vérifie la validité du format, l'intégrité du fichier et applique la correction d'orientation EXIF.",
+          "parameters": [],
+          "edge_cases": ["Image requête corrompue", "Orientation inversée"],
+          "asset": null
+        },
+        {
+          "id": "S02",
+          "name": "Détection Requête",
+          "module": "src/detection.py",
+          "role": "Isoler le visage principal dans l'image de requête.",
+          "input": "Image BGR",
+          "output": "Boîte englobante et 5 points de repère du visage principal",
+          "dataTypeInput": "image",
+          "dataTypeOutput": "face",
+          "description": "Localise les visages présents et sélectionne le visage dominant (le plus grand et le plus central) servant de référence pour la recherche.",
+          "parameters": [
+            {
+              "name": "min_det_score",
+              "default": "0.50",
+              "description": "Confiance minimale"
+            }
+          ],
+          "edge_cases": ["Photo de requête sans visage", "Photo avec plusieurs visages (sélection automatique du visage principal)"],
+          "asset": null
+        },
+        {
+          "id": "S04",
+          "name": "Alignement Requête",
+          "module": "src/detection.py (align)",
+          "role": "Recadrer et normaliser la pose du visage requête en 112×112.",
+          "input": "Visage requête + 5 points clés",
+          "output": "Vignette alignée 112×112",
+          "dataTypeInput": "face",
+          "dataTypeOutput": "face",
+          "description": "Transformation affine 2D calée sur les 5 points faciaux de référence.",
+          "parameters": [],
+          "edge_cases": ["Visage incliné redressé"],
+          "asset": null
+        },
+        {
+          "id": "S05",
+          "name": "Embedding Requête",
+          "module": "src/embedding.py",
+          "role": "Calculer l'empreinte biométrique 512-d du visage recherché.",
+          "input": "Vignette alignée 112×112",
+          "output": "Vecteur requête 512-d L2-normalisé",
+          "dataTypeInput": "face",
+          "dataTypeOutput": "vector",
+          "description": "Extraction de la signature faciale via ArcFace avec moyenne miroir (flip).",
+          "parameters": [],
+          "edge_cases": ["Signature compacte invariante à la luminosité"],
+          "asset": null
+        },
+        {
+          "id": "M0",
+          "name": "Indexation Galerie",
+          "module": "src/gallery.py",
+          "role": "Calculer ou recharger le cache d'embeddings de l'ensemble de la galerie d'images.",
+          "input": "Dossier galerie ou cache .npz",
+          "output": "Index des embeddings de chaque visage avec métadonnées associées",
+          "dataTypeInput": "folder",
+          "dataTypeOutput": "vector",
+          "description": "Pour éviter de recalculer les caractéristiques des milliers d'images à chaque requête, les représentations sont sauvegardées sous forme compressée NPZ. Si le dossier change, le cache est invalidé sélectivement.",
+          "parameters": [
+            {
+              "name": "cache_dir",
+              "default": "data/cache/",
+              "description": "Répertoire des caches pré-calculés"
+            }
+          ],
+          "edge_cases": ["Images ajoutées ou retirées de la galerie (mise à jour incrémentale du cache)"],
+          "asset": null
+        },
+        {
+          "id": "M1",
+          "name": "Matching Cosinus",
+          "module": "src/matching.py",
+          "role": "Comparer le vecteur requête à tous les visages de la galerie et filtrer par seuil.",
+          "input": "Vecteur requête + index galerie + match_threshold",
+          "output": "Liste MatchResult classée par score décroissant",
+          "dataTypeInput": "vector",
+          "dataTypeOutput": "group",
+          "description": "Effectue le produit scalaire entre la requête et chaque embedding de la galerie. Le score d'une image contenant plusieurs personnes correspond au maximum parmi ses visages détectés.",
+          "parameters": [
+            {
+              "name": "match_threshold",
+              "default": "0.50",
+              "description": "Score cosinus minimal pour considérer une correspondance positive"
+            }
+          ],
+          "edge_cases": ["Galerie sans correspondance (résultat vide propre)", "Multiples visages sur la même photo de galerie"],
+          "asset": null
+        },
+        {
+          "id": "M2",
+          "name": "Identité & Query Expansion",
+          "module": "src/identity.py",
+          "role": "Élargir la recherche en moyennant les meilleurs matches pour retrouver les occurrences difficiles.",
+          "input": "Résultats M1 + embeddings galerie",
+          "output": "Liste étendue et réordonnée des images de la même personne",
+          "dataTypeInput": "group",
+          "dataTypeOutput": "group",
+          "description": "Implémente la technique de 'Query Expansion' (moyenne pondérée du vecteur requête avec les K meilleurs résultats à forte confiance), permettant de repêcher les photos de la même personne prises sous des angles plus difficiles.",
+          "parameters": [
+            {
+              "name": "expansion_top_k",
+              "default": "3",
+              "description": "Nombre de correspondances certaines intégrées dans le pseudo-centroïde"
+            }
+          ],
+          "edge_cases": ["Faux positif entraînant une dérive de l'expansion (protégé par un seuil strict)"],
+          "asset": null
+        }
+      ]
+    }
+  },
+  "data_types": {
+    "folder": {
+      "label": "Dossier",
+      "icon": "📁",
+      "color": "#0c2c4a",
+      "badge_bg": "#e6edf3",
+      "badge_text": "#0c2c4a"
+    },
+    "image": {
+      "label": "Image",
+      "icon": "🖼️",
+      "color": "#0284c7",
+      "badge_bg": "#e0f2fe",
+      "badge_text": "#0369a1"
+    },
+    "face": {
+      "label": "Visage",
+      "icon": "👤",
+      "color": "#7c3aed",
+      "badge_bg": "#ede9fe",
+      "badge_text": "#6d28d9"
+    },
+    "vector": {
+      "label": "Vecteur 512-d",
+      "icon": "🔢",
+      "color": "#059669",
+      "badge_bg": "#d1fae5",
+      "badge_text": "#047857"
+    },
+    "group": {
+      "label": "Groupe / Cluster",
+      "icon": "👥",
+      "color": "#d97706",
+      "badge_bg": "#fef3c7",
+      "badge_text": "#b45309"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+# Parametres historiques du mode recherche.
 model:
   backend: insightface
   name: buffalo_l
@@ -18,3 +19,24 @@ matching:
 paths:
   cache_dir: data/cache
   output_dir: outputs
+
+# Parametres historiques du mode clustering.
+quality:
+  min_det_score: 0.6
+  min_face_size: 50
+  min_sharpness: 40.0
+
+embedding:
+  use_flip: true
+  use_clahe: false
+
+clustering:
+  method: agglomerative
+  distance_threshold: 0.60
+  attach_threshold: 0.35
+  merge_threshold: 0.55
+
+output:
+  crop_margin: 0.25
+  copy_originals: false
+  overwrite: true
