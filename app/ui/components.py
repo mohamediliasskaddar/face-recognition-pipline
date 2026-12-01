@@ -181,9 +181,14 @@ def _render_search_dashboard(config: services.AppConfig) -> None:
                         for reference_file in reference_files
                     ]
                     services.write_uploaded_gallery(reference_images, gallery_dir)
-                    gallery_images = services.list_images(gallery_dir)
+                    gallery_images = services.list_images(gallery_dir, recursive=True)
                     if not gallery_images:
-                        st.error("Le dossier importé ne contient aucune image prise en charge.")
+                        st.error(
+                            f"Le dossier importé ne contient aucune image prise en charge "
+                            f"({len(reference_images)} fichier(s) reçu(s), "
+                            f"formats acceptés : jpg, jpeg, png, bmp, webp). "
+                            f"Chemin lu : {gallery_dir}"
+                        )
                     else:
                         with st.spinner(
                             f"Recherche dans {len(gallery_images)} image(s)… "
@@ -327,9 +332,9 @@ def render_stats(mode: str) -> None:
         regular_clusters = [k for k in folders if k != "unknown"]
         col1, col2, col3, col4 = st.columns(4)
         col1.metric("Personnes détectées", len(regular_clusters))
-        col2.metric("Total visages", report.get("total_faces", 0))
-        col3.metric("Visages classés", report.get("clustered_faces", 0))
-        col4.metric("Non assignés", report.get("unassigned_faces", 0))
+        col2.metric("Total visages", report.get("n_faces", 0))
+        col3.metric("Visages classés", report.get("n_assigned", 0))
+        col4.metric("Non assignés", report.get("n_unknown", 0))
     else:
         result = state.get(state.RESULT_STATE_KEY)
         if not isinstance(result, dict) or "matches" not in result:

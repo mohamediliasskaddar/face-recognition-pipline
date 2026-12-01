@@ -42,6 +42,8 @@ class OrganizerReport(TypedDict):
 
     n_persons: int
     n_faces: int
+    n_assigned: int
+    n_unknown: int
     folders: dict[str, FolderReport]
 
 
@@ -253,9 +255,13 @@ def organize(
                 folders_report[folder_name]["originals"].append(source_path.name)
                 copied_originals[folder_name].add(resolved_source)
 
+        n_unknown = int(np.count_nonzero(normalized_labels == -1))
+        n_assigned = len(records) - n_unknown
         report: OrganizerReport = {
             "n_persons": len(ordered_labels),
             "n_faces": len(records),
+            "n_assigned": n_assigned,
+            "n_unknown": n_unknown,
             "folders": folders_report,
         }
         report_path = staging_directory / "report.json"

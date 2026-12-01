@@ -37,6 +37,27 @@ def list_images(folder: str | Path, *, recursive: bool = False) -> list[Path]:
     return _list_images(folder, recursive=recursive)
 
 
+def compute_cluster_stats(labels: list[int] | tuple[int, ...]) -> dict[str, int]:
+    """Calcule les statistiques de clustering à partir des labels.
+
+    Args:
+        labels: Séquence d'entiers avec -1 pour les inconnus.
+
+    Returns:
+        Dictionnaire avec les clés ``n_faces``, ``n_persons``, ``n_assigned``, ``n_unknown``.
+    """
+    n_faces = len(labels)
+    n_unknown = sum(1 for label in labels if label == -1)
+    n_assigned = n_faces - n_unknown
+    n_persons = len({label for label in labels if label >= 0})
+    return {
+        "n_faces": n_faces,
+        "n_persons": n_persons,
+        "n_assigned": n_assigned,
+        "n_unknown": n_unknown,
+    }
+
+
 def build_results_archive(output_dir: str | Path) -> bytes:
     """Crée en mémoire un ZIP avec matches, annotations, grille et rapport."""
     root = Path(output_dir)

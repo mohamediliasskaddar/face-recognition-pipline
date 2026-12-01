@@ -11,3 +11,7 @@ venv/
 .agents/
 data/test_lfw_experiment_v0/
 data/test_lfw_experiment_v1/
+data/gallery
+data/small_gallery
+data/lfw v0
+data/lfw v1

@@ -20,7 +20,7 @@ paths:
   cache_dir: data/cache
   output_dir: outputs
 
-# Parametres G2 conserves pour les prochaines etapes.
+# Parametres historiques du mode clustering.
 quality:
   min_det_score: 0.6
   min_face_size: 50
